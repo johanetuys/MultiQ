@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Questionnaire</title>
+<meta name="claude:search" content="An offline tablet app for occupational health medicals: workers who cannot read hear each health screening question in their own language and answer with large green Yes and red No buttons. Clinic staff log in, pick the employee from a daily employee list, review flagged answers, print a summary and export the day's questionnaires to Excel. Includes consent, branching follow-up questions, a pregnancy module and tools to add translations and record audio prompts.">
+<meta name="theme-color" content="#0b5d63">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clinical, kind. Worker screens speak first and show huge buttons; staff screens are tidy forms.
+   IDEA: a nurse's clipboard questionnaire turned into a talking card with two big answer buttons.
+   PICTURE: the question card with its speaker and the green tick / red cross are the picture.
+   COLOUR and TYPE: white and deep clinic teal, green = yes, red = no, grey = unsure; Atkinson Hyperlegible.
+   LAYOUT: one centred column; worker mode fills the screen, staff mode max 980px. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0f1516);--card:light-dark(#fff,#182122);--ink:light-dark(#15201f,#e9efee);--mut:light-dark(#5b6766,#9fb0ae);--line:light-dark(#d9e1df,#2c3a3b);--tl:light-dark(#0b5d63,#5cc3c9);--tlbg:light-dark(#e3f1f1,#13393b);--yes:#1e8a4a;--no:#c8322f;--uns:#69707a;--amb:light-dark(#9a5b00,#f0b45a);--ambbg:light-dark(#fff3dd,#3a2a10);--redbg:light-dark(#fde8e7,#3d1716)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:8px 16px;background:var(--tlbg);color:var(--tl);font-weight:700}
+button.pri{background:var(--tl);color:#fff}button.ghost{background:none;border:1px solid var(--line);color:var(--ink)}button.danger{background:var(--redbg);color:var(--no)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--tl);outline-offset:2px}
+input,select,textarea{font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px;width:100%}
+h1{font-size:32px;line-height:1.1;margin:0 0 6px;text-wrap:balance}h2{font-size:22px;margin:24px 0 10px}
+.mut{color:var(--mut)}.sm{font-size:14px}
+.wrap{max-width:980px;margin:0 auto;padding:20px max(4vw,14px) 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.grow{flex:1}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:99px;background:var(--tlbg);color:var(--tl);font-weight:700}
+.tag.u{background:var(--redbg);color:var(--no)}.tag.r{background:var(--ambbg);color:var(--amb)}
+.top{display:flex;align-items:center;gap:12px;padding:12px max(4vw,14px);background:var(--tl);color:#fff}
+.top b{font-size:18px}.top .grow{font-size:14px;opacity:.85}.top button{background:rgba(255,255,255,.16);color:#fff}
+table{width:100%;border-collapse:collapse}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:14px;color:var(--mut)}
+.scroll{overflow-x:auto}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+#modal .card{max-width:440px;width:100%;max-height:90vh;overflow:auto}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;display:none;z-index:60;max-width:90vw}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.pad button{font-size:24px;min-height:60px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.dots{display:flex;justify-content:center;gap:10px;margin:8px 0;font-size:28px;letter-spacing:4px}
+#print{display:none}
+@media print{body>*{display:none!important}#print{display:block!important;color:#000;background:#fff;font-size:12px}#print table td,#print table th{border:1px solid #999;padding:3px 5px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+/* worker mode */
+.w{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
+.wbar{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.prog{flex:1;height:10px;border-radius:99px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--tl);transition:width .3s}
+.wbar button{min-width:52px;min-height:52px;font-size:22px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.qcard{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px max(5vw,16px);gap:18px}
+.spk{width:min(34vw,170px);height:min(34vw,170px);border-radius:50%;background:var(--tl);color:#fff;display:grid;place-items:center;box-shadow:0 10px 30px rgba(11,93,99,.3);min-height:0}
+.spk svg{width:52%;height:52%}.spk.on{animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.06)}}
+.qt{font-size:clamp(24px,4.4vw,38px);line-height:1.2;font-weight:700;max-width:24ch;text-wrap:balance}
+.qe{font-size:15px;color:var(--mut);max-width:60ch}
+.miss{font-size:13px;color:var(--amb)}
+.ans{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px max(4vw,14px) max(20px,env(safe-area-inset-bottom))}
+.big{min-height:min(26vh,190px);border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:clamp(22px,4vw,32px);color:#fff}
+.big svg{width:clamp(56px,11vw,96px);height:clamp(56px,11vw,96px)}
+.big.y{background:var(--yes)}.big.n{background:var(--no)}.big.u{background:var(--uns);grid-column:1/-1;min-height:80px;flex-direction:row;font-size:22px}.big.u svg{width:44px;height:44px}
+.big.solo{grid-column:1/-1}.big.dim{opacity:.25}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;width:100%;max-width:760px}
+.tile{min-height:110px;background:var(--card);border:3px solid var(--line);color:var(--ink);border-radius:18px;font-size:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.tile small{font-size:14px;letter-spacing:2px;color:var(--mut);line-height:1;max-width:90px;word-break:break-all}.tile.sel{border-color:var(--tl);background:var(--tlbg)}
+canvas.sig{width:min(92vw,760px);height:min(40vh,300px);background:#fff;border:3px solid var(--line);border-radius:16px;touch-action:none}
+</style>
+<div id="app"><div class="wrap"><h1>Health Questionnaire</h1><p class="mut">Loading…</p></div></div>
+<div id="modal"><div class="card" id="mbox"></div></div>
+<div id="toast"></div>
+<div id="print"></div>
+<script id="content" type="application/json">{"version": "2026-12-09", "ui": [{"id": "btn_yes", "en": "Yes", "xh": "Ewe", "st": "E", "note": "Button word. Draft translation - confirm."}, {"id": "btn_no", "en": "No", "xh": "Hayi", "st": "Tjhe", "note": "Button word. Draft translation - confirm."}, {"id": "btn_unsure", "en": "I don't understand", "xh": "Andiqondi", "st": "Ha ke utlwisise", "note": "Button word. Draft translation - confirm."}, {"id": "btn_notsure", "en": "I'm not sure", "note": "Third button on the pregnancy question."}, {"id": "btn_private", "en": "I will tell the Sister", "note": "Third button on the HIV question."}, {"id": "btn_dontknow", "en": "I don't know", "note": "Shown on number questions."}, {"id": "lang_self", "en": "English", "xh": "isiXhosa", "st": "Sesotho", "note": "Each language records this in its own language: 'Press here for isiXhosa' etc."}, {"id": "ui_welcome", "en": "Hello. This tablet will ask you some questions about your health. Listen to each question, then press a button to answer."}, {"id": "ui_yes_demo", "en": "The green button with a tick means YES. Press it now."}, {"id": "ui_no_demo", "en": "The red button with a cross means NO. Press it now."}, {"id": "ui_unsure_demo", "en": "If you do not understand a question, press the grey button with the question mark. The Sister will help you later."}, {"id": "ui_replay", "en": "To hear a question again, press the speaker. Now press the green button to start."}, {"id": "ui_count_help", "en": "Press the number, then press the green button."}, {"id": "ui_sign", "en": "Please sign with your finger in the white box. Then press the green button."}, {"id": "ui_private", "en": "Thank you. The Sister will talk to you about this privately."}, {"id": "ui_other_tell", "en": "Thank you. The Sister will ask you about this illness."}, {"id": "ui_thanks", "en": "Thank you. You have finished. Please give the tablet back to the Sister."}, {"id": "ui_refused_end", "en": "Thank you. Please give the tablet back to the Sister. She will talk to you."}, {"id": "num_0", "en": "Zero"}, {"id": "num_1", "en": "One"}, {"id": "num_2", "en": "Two"}, {"id": "num_3", "en": "Three"}, {"id": "num_4", "en": "Four"}, {"id": "num_5", "en": "Five"}, {"id": "num_6", "en": "Six"}, {"id": "num_7", "en": "Seven"}, {"id": "num_8", "en": "Eight"}, {"id": "num_9", "en": "Nine"}, {"id": "num_10", "en": "Ten or more"}], "consent": [{"id": "c_info1", "type": "info", "en": "Before your medical, the clinic needs your permission. The Sister will ask about your health, may test your hearing, lungs, eyes, blood or urine, and will give you treatment if you need it."}, {"id": "c_info2", "type": "info", "en": "Your medical information is private. Your employer is only told if you are fit for your work, or if you need changes to your work. Some illnesses must be reported to the health department by law."}, {"id": "c_main", "type": "yn", "label": "Consent to examination and clinic services", "en": "Do you agree to have the medical examination and use the clinic services?"}, {"id": "c_research", "type": "yn", "label": "Consent to de-identified research use", "en": "Your health information, without your name, may be used for research to improve workers' health. If you say no, it will not affect your job or your care. Do you agree?"}, {"id": "c_sign", "type": "sign", "en": "Please sign with your finger in the white box. Then press the green button."}], "common": {"now": {"en": "Is it still a problem now?", "label": "Still a problem now"}, "med": {"en": "Are you taking medicine for it now?", "label": "Taking medicine now"}, "off": {"en": "In the last 12 months, did it make you stay off work or go to hospital?", "label": "Off work or hospital in last 12 months", "flagYes": ["note", "Absence or admission in last 12 months"]}}, "main": [{"no": "01", "q": "Heart disease, high blood pressure, chest pain or clots", "en": "Have you ever had heart disease, high blood pressure, chest pain or a blood clot?", "sub": [{"key": "a", "en": "Was it heart disease?", "label": "Heart disease"}, {"key": "b", "en": "Was it high blood pressure?", "label": "High blood pressure"}, {"key": "c", "en": "Was it chest pain?", "label": "Chest pain"}, {"key": "d", "en": "Was it a blood clot?", "label": "Clots"}], "fu": ["now", "med", "off"]}, {"no": "02", "q": "Asthma, tuberculosis, chronic bronchitis or shortness of breath", "en": "Have you ever had asthma, TB, a long-lasting chest infection, or shortness of breath?", "sub": [{"key": "a", "en": "Was it asthma?", "label": "Asthma"}, {"key": "b", "en": "Was it TB?", "label": "TB"}, {"key": "c", "en": "Was it a cough or chest infection that keeps coming back?", "label": "Chronic bronchitis"}, {"key": "d", "en": "Do you get short of breath?", "label": "Shortness of breath"}], "fu": ["now", "med", {"key": "tbdone", "showIf": ["b"], "en": "Did you finish all of your TB treatment?", "label": "Completed TB treatment", "flagNo": ["urgent", "TB treatment not completed"]}, {"key": "work", "showIf": ["a", "d"], "en": "Do you cough or get a tight chest when you work with sprays, dust or chemicals?", "label": "Worse with sprays/dust at work", "flagYes": ["refer", "Possible work-related asthma - consider spirometry / OMP"]}, "off"]}, {"no": "03", "q": "Hay fever, sinusitis or allergies", "en": "Have you ever had hay fever, sinus problems or allergies?", "sub": [{"key": "a", "en": "Is it hay fever: sneezing, a runny nose or itchy eyes?", "label": "Hay fever"}, {"key": "b", "en": "Is it a sinus problem?", "label": "Sinusitis"}, {"key": "c", "en": "Is it an allergy?", "label": "Allergies"}], "fu": ["now", "med", {"key": "medall", "showIf": ["c"], "en": "Are you allergic to any medicine?", "label": "Medicine allergy", "flagYes": ["urgent", "MEDICINE ALLERGY - record which medicine"]}]}, {"no": "04", "q": "Heartburn, peptic ulcer, vomiting of blood, blood in the stool or jaundice", "en": "Have you ever had heartburn, a stomach ulcer, vomited blood, had blood in your stool, or yellow eyes or skin?", "sub": [{"key": "a", "en": "Was it heartburn?", "label": "Heartburn"}, {"key": "b", "en": "Was it a stomach ulcer?", "label": "Peptic ulcer"}, {"key": "c", "en": "Did you vomit blood?", "label": "Vomiting blood"}, {"key": "d", "en": "Was there blood when you went to the toilet?", "label": "Blood in stool"}, {"key": "e", "en": "Did your eyes or skin turn yellow?", "label": "Jaundice"}], "fu": ["now", "med", {"key": "recent", "showIf": ["c", "d", "e"], "en": "Did this happen in the last month?", "label": "Bleeding or jaundice in last month", "flagYes": ["urgent", "Recent GI bleeding or jaundice - assess today"]}]}, {"no": "05", "q": "Gout, arthritis, back problems, conditions affecting joints, loss of a limb or loss of function of a limb", "en": "Have you ever had gout, arthritis, back problems, joint problems, or lost an arm or a leg, or cannot use one properly?", "sub": [{"key": "a", "en": "Was it gout?", "label": "Gout"}, {"key": "b", "en": "Was it arthritis: painful or swollen joints?", "label": "Arthritis"}, {"key": "c", "en": "Was it a back problem?", "label": "Back problems"}, {"key": "d", "en": "Was it another joint problem?", "label": "Other joint condition"}, {"key": "e", "en": "Did you lose an arm or a leg, or can you not use one properly?", "label": "Loss of limb / function"}], "fu": ["now", "med", {"key": "work", "en": "Does it make it hard for you to lift, bend, climb or stand for a long time?", "label": "Limits lifting/bending/standing", "flagYes": ["refer", "Musculoskeletal limitation - fitness for job"]}, "off"]}, {"no": "06", "q": "Epilepsy, blackouts, dizziness or head injury resulting in loss of consciousness", "en": "Have you ever had fits, epilepsy, blackouts, dizziness, or a head injury where you were knocked out?", "sub": [{"key": "a", "en": "Was it fits or epilepsy?", "label": "Epilepsy"}, {"key": "b", "en": "Did you black out or faint?", "label": "Blackouts"}, {"key": "c", "en": "Was it dizziness?", "label": "Dizziness"}, {"key": "d", "en": "Was it a head injury where you were knocked out?", "label": "Head injury with LOC"}], "fu": [{"key": "12m", "en": "Did this happen in the last 12 months?", "label": "Episode in last 12 months", "flagYes": ["urgent", "Episode in last 12 months - driving, heights and machinery"]}, "med"]}, {"no": "07", "q": "Depression, anxiety, schizophrenia, other mental disorders or alcohol/drug dependency", "en": "Have you ever had depression, anxiety, a serious mental illness, or a problem with alcohol or drugs?", "private": true, "sub": [{"key": "a", "en": "Was it depression: feeling very sad for a long time?", "label": "Depression"}, {"key": "b", "en": "Was it anxiety: worrying a lot, or panic?", "label": "Anxiety"}, {"key": "c", "en": "Was it schizophrenia or another serious mental illness?", "label": "Schizophrenia / other mental disorder"}, {"key": "d", "en": "Was it a problem with alcohol or drugs?", "label": "Alcohol/drug dependency"}], "fu": ["med", {"key": "talk", "en": "Would you like to talk to the Sister privately about this?", "label": "Wants private talk", "flagYes": ["refer", "Wants to talk privately (Q07)"]}]}, {"no": "08", "q": "Loss of hearing or vision", "en": "Do you have a problem with your hearing or your eyes?", "sub": [{"key": "a", "en": "Is it your hearing?", "label": "Hearing"}, {"key": "b", "en": "Is it your eyes?", "label": "Vision"}], "fu": [{"key": "hear", "showIf": ["a"], "en": "Is it hard for you to hear people talking?", "label": "Struggles to hear speech", "flagYes": ["refer", "Hearing difficulty - check audiogram"]}, {"key": "glasses", "showIf": ["b"], "en": "Do you wear glasses?", "label": "Wears glasses"}]}, {"no": "09", "q": "Diabetes, thyroid problems or glandular disorders", "en": "Have you ever had diabetes or sugar, a thyroid problem, or another gland problem?", "sub": [{"key": "a", "en": "Is it diabetes or sugar?", "label": "Diabetes"}, {"key": "b", "en": "Is it a thyroid problem?", "label": "Thyroid"}, {"key": "c", "en": "Is it another gland problem?", "label": "Other glandular"}], "fu": ["med", "off"]}, {"no": "10", "q": "Disorders of kidneys, bladder or genital system", "en": "Have you ever had a problem with your kidneys, your bladder, or your private parts?", "sub": [{"key": "a", "en": "Is it your kidneys?", "label": "Kidneys"}, {"key": "b", "en": "Is it your bladder, or passing water?", "label": "Bladder"}, {"key": "c", "en": "Is it your private parts?", "label": "Genital system"}], "fu": ["now", "med"]}, {"no": "11", "q": "Scaling, blistering or redness of skin or any longstanding skin disorders", "en": "Have you ever had a skin problem, like dry scaling skin, blisters, redness, or a skin problem that does not go away?", "fu": ["now", "med", {"key": "work", "en": "Does your skin get worse at work, for example from sprays, chemicals, gloves or fruit?", "label": "Worse at work", "flagYes": ["refer", "Possible occupational dermatitis"]}]}, {"no": "12", "q": "Cancer or growths", "en": "Have you ever had cancer or a growth?", "fu": [{"key": "treat", "en": "Are you getting treatment for it now?", "label": "On treatment now", "flagYes": ["refer", "Current cancer treatment"]}, "off"]}, {"no": "13", "q": "Operations", "en": "Have you ever had an operation?", "fu": [{"key": "12m", "en": "Was the operation in the last 12 months?", "label": "Operation in last 12 months"}, {"key": "limit", "en": "Did the doctor tell you not to do some kinds of work?", "label": "Doctor gave work restrictions", "flagYes": ["refer", "Post-operative work restriction"]}]}, {"no": "14", "q": "Any other disorder not mentioned above", "en": "Do you have any other illness that we did not ask about?", "fu": ["now", "med", {"key": "tell", "type": "info", "en": "Thank you. The Sister will ask you about this illness.", "audio": "ui_other_tell", "flagAlways": ["note", "Other illness - nurse to ask and record"]}]}, {"no": "15", "q": "Are you currently using any medication", "en": "Are you taking any medicine at the moment?", "fu": [{"key": "daily", "en": "Do you take it every day, for a long-term illness?", "label": "Chronic daily medicine"}, {"key": "card", "en": "Did you bring your medicine or your clinic card with you today?", "label": "Brought medicine/clinic card"}], "flagYes": ["note", "On medication - record names"]}, {"no": "16", "q": "Do you have a false limb, prosthesis, hearing aid or pacemaker?", "en": "Do you have a false arm or leg, a hearing aid, a pacemaker for your heart, or anything like that?", "sub": [{"key": "a", "en": "Is it a false arm or leg, or another false body part?", "label": "False limb / prosthesis"}, {"key": "b", "en": "Is it a hearing aid?", "label": "Hearing aid"}, {"key": "c", "en": "Is it a pacemaker for your heart?", "label": "Pacemaker", "flagYes": ["refer", "PACEMAKER - check welding/magnetic exposure"]}], "fu": []}, {"no": "17", "q": "Females only: Are you currently pregnant?", "female": true, "en": "Are you pregnant at the moment?", "third": "btn_notsure", "thirdFlag": ["refer", "Unsure if pregnant - do pregnancy test"], "fu": []}, {"no": "18", "q": "Is there anyone in your household (or have you had recent contact) who is sick with flu, cold, gastro, hepatitis or TB?", "qNote": "Question text is cut off in the screenshot - confirm the full wording from the printed form.", "en": "Is anyone in your home sick, or have you been close to someone sick, with flu or a cold, vomiting or running stomach, yellow eyes, or TB?", "sub": [{"key": "a", "en": "Is it flu or a cold?", "label": "Flu/cold"}, {"key": "b", "en": "Is it vomiting or a running stomach?", "label": "Gastro"}, {"key": "c", "en": "Is it yellow eyes or hepatitis?", "label": "Hepatitis", "flagYes": ["refer", "Hepatitis contact - food handling"]}, {"key": "d", "en": "Is it TB?", "label": "TB", "flagYes": ["refer", "TB contact - screen for TB"]}], "fu": [{"key": "self", "en": "Do you have any of these signs yourself right now?", "label": "Has symptoms now", "flagYes": ["urgent", "Symptomatic now - assess before work (food handling)"]}]}], "preg": [{"id": "p_intro", "type": "info", "en": "Because you are pregnant, there are some more questions. They help us keep you and your baby safe at work."}, {"no": "02", "id": "p02", "type": "count", "min": 1, "max": 9, "en": "How many months pregnant are you?", "label": "Months pregnant (approx.)"}, {"no": "03", "id": "p03", "type": "yn", "en": "Did you ever have a problem with a pregnancy before?", "label": "Problem with previous pregnancy", "risk": true}, {"no": "04", "id": "p04", "type": "yn", "third": "btn_notsure", "en": "Are you expecting more than one baby, like twins?", "label": "Multiple pregnancy", "risk": true}, {"no": "05", "id": "p05", "type": "yn", "en": "Has a doctor or nurse ever told you that you have high blood pressure?", "label": "Diagnosed hypertension", "risk": true}, {"no": "06", "id": "p06", "type": "yn", "en": "Has a doctor or nurse ever told you that you have diabetes or sugar?", "label": "Diagnosed diabetes", "risk": true}, {"no": "07", "id": "p07", "type": "yn", "en": "Has a doctor or nurse ever told you that you have a kidney problem?", "label": "Diagnosed kidney problems", "risk": true}, {"no": "08", "id": "p08", "type": "yn", "en": "Has a doctor or nurse ever told you that you have a heart problem?", "label": "Diagnosed heart problems", "risk": true}, {"no": "09", "id": "p09", "type": "yn", "en": "Has a doctor or nurse ever told you that you have a lung problem?", "label": "Diagnosed lung problems", "risk": true}, {"no": "10", "id": "p10", "type": "yn", "en": "Has a doctor ever told you that you have an illness where your body attacks itself, like lupus?", "label": "Diagnosed autoimmune disease", "risk": true}, {"no": "11", "id": "p11", "type": "yn", "third": "btn_private", "en": "Do you have HIV? You can also choose to tell the Sister in private.", "label": "HIV", "risk": true}, {"no": "12", "id": "p12", "type": "yn", "en": "Have you ever lost a baby before it was born, without knowing why?", "label": "Unexplained miscarriage / foetal death", "risk": true}, {"no": "13", "id": "p13", "type": "yn", "en": "Has a doctor or nurse ever told you not to get pregnant?", "label": "Advised not to get pregnant", "risk": true}, {"no": "14", "id": "p14", "type": "count", "min": 0, "max": 10, "en": "How many times were you pregnant before this pregnancy?", "label": "Previous pregnancies"}, {"no": "15", "id": "p15", "type": "yn", "showIfPrev": true, "en": "Were all your babies born at the right time, not too early?", "label": "Previous pregnancies carried to term", "riskNo": true}, {"no": "16", "id": "p16", "type": "yn", "en": "Has a nurse or doctor told you to rest in bed or to stop working during this pregnancy?", "label": "Advised bedrest / stop work", "risk": true}, {"no": "17", "id": "p17", "type": "yn", "en": "During this pregnancy, have you had bleeding or cramps that you cannot explain?", "label": "Unexplained bleeding / cramping", "risk": true, "urgent": true}, {"no": "18", "id": "p18", "type": "yn", "en": "Did you bring your pregnancy clinic card with you today?", "label": "Brought maternity card (for EDD)"}], "lookups": {"company": ["30 - Farming", "40 - Packing", "20 - Marketing", "50 - Agri Services", "60 - Group Services"], "dept": {"30 - Farming": [[3, "01 - Farm production"], [18, "44 - Farm Maintenance"], [31, "02 - Administration"], [12, "42 - Vehicle pool"], [10, "63 - Clinic"], [1, "64 - Creche"], [21, "25 - Eyerpoort"], [23, "43 - Waste disposal"], [9, "67 - Resource Centre"], [20, "41 - Farm Workshop"], [26, "06 - Vine Farming"], [14, "65 - APG Creche"], [19, "40 - Farm housing"], [13, "66 - APG Resource Centre"], [5, "50 - Nursery"], [22, "92 - Apiary"], [29, "68 - Youth Centre"]], "40 - Packing": [[7, "80 - Production"], [25, "82 - Logistics"], [24, "86 - Technical"], [6, "84 - Engineering"], [32, "88 - Packing admin"], [4, "42 - Vehicle pool"]], "20 - Marketing": [[33, "71 - Marketing"]], "50 - Agri Services": [[15, "02 - Administration"]], "60 - Group Services": [[27, "02 - Administration"], [2, "75 - Finance"], [28, "76 - HR / Payroll"], [8, "77 - IT"], [30, "04 - Chairman's Services"]]}, "section": {"30 - Farming": ["31 - Graymead", "32 - Eikenhof", "33 - Applegarth", "35 - Glen Elgin", "39 - Jackal River", "36 - Grabouw Farms", "30 - Farms Shared", "Not Applicable"], "40 - Packing": ["41 - Melpack", "42 - Valley", "43 - Molteno", "49 - Juice Plant", "40 - Packing Shared", "Not Applicable"], "20 - Marketing": ["21 - Agency", "Not Applicable"], "50 - Agri Services": ["05 - Agri Shared", "Not Applicable"], "60 - Group Services": ["60 - Group Shared", "Not Applicable"]}, "emptype": ["06 - Wage Fixed Contract", "08 - Wage Permanent Contract", "07 - Wage Permanent Employees", "05 - Salary Temporary Contracts", "04 - Salaries Permanent"], "race": ["A - African", "C - Coloured", "I - Indian", "W - White"], "gender": ["M - Male", "F - Female"], "title": ["Mr", "Miss", "Mrs", "Ms"], "nationality": ["South African", "Lesotho", "Zimbabwe", "Mozambique", "Malawi", "Namibia", "Eswatini"], "designation": ["General Worker", "Packer", "Resident", "Forklift Driver", "YES Learner", "Palletiser", "Sorter", "Runner", "Quality Controller", "Cleaner", "Sample Taker", "Bin Clerk", "Spray Driver", "Tunnel Builder", "Tractor Driver", "Ticket Remover", "Data Clerk", "General Worker - Irrigation", "Machine Operator", "Irrigation Hand", "Bag Labeler", "Gr12 Learner", "Student", "Intern", "Storeman", "Scanner", "Quality Assurer", "Pallet Intake Scanner", "Unqualified Mechanic", "Clerk", "Intake Assistant", "Maintenance Hand", "Orchard Monitor", "Painter", "Packing Material", "Irrigation", "Senior Quality Control", "Supervisor", "Spray Operator", "Weedkill Operator", "Carton Maker", "Driver", "PPECB Clerk", "Strapper", "Irrigation Monitor", "Gardener", "Team Leader", "Irrigation Supervisor", "Artisan Refrigeration", "Mechanical Assistant", "Dispatch Clerk", "Digger Operator", "Office Cleaner", "Production Manager", "Mechanic", "HR Practitioner", "Creche Principal", "Maintenance Assistant", "Refrigeration Technician", "Electrician", "Water Treatment Plant Operator", "Semi Skilled Welder", "Admin Clerk", "Waste Controller", "Refrigeration Assistant", "Packhouse Admin Clerk", "Resource Centre Assistant", "Occ Health Pract/Clinic Nurse Snr", "Picker", "packer", "Post Harvest Technician", "Data Clerk Dispatch", "Bin Intake Clerk", "Excavator Operator", "Truck Driver", "Quality Assurance Supervisor", "Research and Innovation Manager", "GENERAL Worker", "Hostel Cook Assistant", "Supervisor III", "Carpenter Assistant", "Supervisor I", "Data Clerk Pallet Intake", "Administration", "Clinic Assistant", "Talent Practioner", "Workshop Assistant", "General Manager: Technical Service", "Domestic Worker", "Handyman", "Fieldsman", "Specialist Work", "Qualified Mechanic", "Nursery Hand", "Group Engineering Manager", "Logistics Manager", "Loading Zone", "Scale Operator", "Sampler", "Quality Assurer Student", "Label Operator", "Construction Hand", "Creche Teacher I", "Preemployment", "Creche Cook/Cleaner", "Production Supervisor", "Quality Assessor", "General Manager Grower Services", "Engineering Manager", "Quality Controller: Packhouse", "Pre Sorter", "Cost Accountant", "Truck Assistant", "Receptionist", "Factotum", "Maintenance Technician", "Maintenance Supervisor", "Engineering Assistant", "Health, Safety and Environmental O", "Packhouse Line Manager", "Workshop Manager", "Duty Driver", "Production / Admin Clerk", "Pallet Stock Manager", "Packhouse Manager", "Pre Sorter Manager", "Quality Control Supervisor", "Orchard Worker", "Admin / Acounts Clerk", "Maintenance Supervisor: Civil Works", "Creche Assistant", "Refrigeration Hand", "Monitor", "Palletising Supervisor", "Administrative Clerk"]}}</script>
+<script src="xlsx.full.min.js"></script>
+<script src="jspdf.umd.min.js"></script>
+<script src="jspdf.plugin.autotable.min.js"></script>
+<script>
+{
+const C = JSON.parse(document.getElementById('content').textContent);
+const LANGS = {xh:'isiXhosa', st:'Sesotho', en:'English'};
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad2 = n => String(n).padStart(2,'0');
+const ymd = d => d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const today = () => ymd(new Date());
+const hm = d => pad2(d.getHours())+':'+pad2(d.getMinutes());
+const ICON = {
+  spk:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>',
+  yes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>',
+  no:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  uns:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9 9a3 3 0 1 1 4.2 2.7c-.8.4-1.2 1-1.2 1.8V14"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg>'
+};
+
+/* ---------- storage (IndexedDB, falls back to memory) ---------- */
+const mem = {kv:{}, audio:{}, records:{}};
+let idb = null;
+function openDB(){ return new Promise(res => { try { const r = indexedDB.open('hq-app', 1);
+  r.onupgradeneeded = () => { const d = r.result; ['kv','audio','records'].forEach(s => d.objectStoreNames.contains(s) || d.createObjectStore(s)); };
+  r.onsuccess = () => { idb = r.result; res(); }; r.onerror = () => res(); } catch(e){ res(); } }); }
+function tx(store, mode, fn){ return new Promise((res, rej) => { if(!idb){ res(fn(null)); return; } try { const t = idb.transaction(store, mode); const s = t.objectStore(store); const r = fn(s); t.oncomplete = () => res(typeof IDBRequest !== 'undefined' && r instanceof IDBRequest ? r.result : r); t.onerror = () => rej(t.error); } catch(e){ rej(e); } }); }
+const db = {
+  get: (st,k) => idb ? tx(st,'readonly',s=>s.get(k)) : Promise.resolve(mem[st][k]),
+  set: (st,k,v) => idb ? tx(st,'readwrite',s=>s.put(v,k)) : Promise.resolve(mem[st][k]=v),
+  del: (st,k) => idb ? tx(st,'readwrite',s=>s.delete(k)) : Promise.resolve(delete mem[st][k]),
+  keys: st => idb ? tx(st,'readonly',s=>s.getAllKeys()) : Promise.resolve(Object.keys(mem[st])),
+  all: st => idb ? tx(st,'readonly',s=>s.getAll()) : Promise.resolve(Object.values(mem[st]))
+};
+
+/* ---------- prompt registry ---------- */
+const P = {}; const ORDER = [];
+const reg = (id, o, section) => { P[id] = Object.assign({}, o, {id, section}); ORDER.push(id); };
+const fuList = q => (q.fu||[]).map(f => typeof f === 'string' ? Object.assign({key:f}, C.common[f]) : f);
+C.ui.forEach(u => reg(u.id, u, 'Interface'));
+C.consent.forEach(c => reg(c.id, c, 'Consent'));
+C.main.forEach(q => { const qid = 'q'+q.no; reg(qid, {en:q.en, label:q.q, note:q.qNote}, 'Q'+q.no);
+  (q.sub||[]).forEach(s => reg(qid+'_'+s.key, s, 'Q'+q.no));
+  fuList(q).forEach(f => { if(!f.audio) reg(qid+'_'+f.key, f, 'Q'+q.no); }); });
+C.preg.forEach(p => reg(p.id, p, 'Pregnancy'));
+
+/* ---------- state ---------- */
+const S = {settings:{clinic:'', adminPin:'1234', staff:[], showEn:true, sisterEmail:'', exportEmail:'johanet.uys@fruitways.co.za', pdfPw:'', listDays:7}, newEmps:[], emps:[], empsUpdated:'', empMap:null, texts:{}, audioKeys:new Set(), user:null, emp:null};
+const txt = (id, lang) => (S.texts[id] && S.texts[id][lang]) || (P[id] && P[id][lang]) || '';
+const saveSettings = () => db.set('kv','settings',S.settings);
+
+/* ---------- small UI helpers ---------- */
+function toast(m){ const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3200); }
+function modal(html, wire){ return new Promise(res => { $('#mbox').innerHTML = html; $('#modal').style.display = 'flex';
+  const close = v => { $('#modal').style.display = 'none'; res(v); };
+  $('#mbox').querySelectorAll('[data-v]').forEach(b => b.onclick = () => close(b.dataset.v));
+  if(wire) wire(close); }); }
+const ask = (title, body, btns) => modal(`<h2 style="margin-top:0">${esc(title)}</h2><p>${body}</p><div class="row">${btns.map(([v,l,c])=>`<button class="${c||''}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`);
+function pinModal(title, check){ return modal(`<h2 style="margin-top:0">${esc(title)}</h2><div class="dots" id="pd">○○○○</div><p class="mut sm" id="pe" style="text-align:center;min-height:20px"></p>
+  <div class="pad">${[1,2,3,4,5,6,7,8,9,'✕',0,'⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('')}</div>`, close => {
+  let v = ''; const show = () => $('#pd').textContent = '●'.repeat(v.length) + '○'.repeat(Math.max(0,4-v.length));
+  $('#mbox').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k;
+    if(k === '✕') return close(null); if(k === '⌫') v = v.slice(0,-1); else v += k; show();
+    if(v.length >= 4){ const r = check(v); if(r) close(r); else { $('#pe').textContent = 'Wrong PIN'; v = ''; setTimeout(show, 300); } } }); }); }
+const staffPin = () => pinModal('Staff PIN', v => (S.settings.staff.find(s => s.pin === v) || (v === S.settings.adminPin && {name:'Admin'})));
+async function saveFile(name, data){
+  try { if(window.claude && window.claude.use){ const d = await window.claude.use('downloads'); if(d){ await d.save({filename:name, data}); toast('Saved '+name); return true; } } }
+  catch(e){ if(e && e.code === 'declined') return false; }
+  try { const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Saved '+name); return true; }
+  catch(e){ toast('Could not save the file here'); return false; }
+}
+const xlsxBlob = wb => new Blob([XLSX.write(wb, {bookType:'xlsx', type:'array'})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+const readFile = f => new Promise((res,rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsArrayBuffer(f); });
+function pickFile(accept, multiple){ return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = !!multiple; i.onchange = () => res([...i.files]); i.click(); }); }
+
+/* ---------- employees ---------- */
+const FIELDS = [['empNo','Employee no.',/employee.?(no|num)|^emp.?no$|clock|^code$/i,['EmployeeNumber','EmpNo','Employee No','EmployeeNo']],['surname','Surname',/surname|last.?name/i,['LastName','Surname']],['names','First names',/first|forename|^names?$/i,['FirstName','Names','First Names']],['gender','Gender',/gender|sex/i,['Gender']],['dob','Date of birth',/birth|dob/i,['Birthdate','DOB','DateOfBirth']],['idNo','ID number',/^id.?(no|num)|identity/i,['IDNumber','IDNo','ID Number']],['site','Site / section',/section|site|farm|division|location|paypoint/i,['Section','Site']],['occupation','Job (designation)',/designation|occup|job|position/i,['Designation','Occupation']]];
+function detectMap(headers){ const m = {}, used = () => Object.values(m), low = headers.map(h => String(h).toLowerCase());
+  FIELDS.forEach(([k,,re,pref]) => { const p = pref.map(x => x.toLowerCase()).map(x => low.indexOf(x)).find(i => i >= 0 && !used().includes(headers[i]));
+    m[k] = p !== undefined ? headers[p] : (headers.find(h => re.test(h) && !used().includes(h)) || ''); }); return m; }
+function toDate(v){ if(!v) return ''; if(v instanceof Date && !isNaN(v)) return ymd(v);
+  if(typeof v === 'number'){ const d = new Date(Math.round((v - 25569) * 864e5)); return ymd(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
+  const s = String(v).trim(); let m;
+  if((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return m[1]+'-'+pad2(m[2])+'-'+pad2(m[3]);
+  if((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/))) return m[3]+'-'+pad2(m[2])+'-'+pad2(m[1]);
+  return ''; }
+function mapRow(r, m){ const g = k => m[k] ? r[m[k]] : ''; const e = {}; FIELDS.forEach(([k]) => e[k] = k === 'dob' ? toDate(g(k)) : String(g(k) ?? '').trim());
+  const id = e.idNo.replace(/\D/g,'');
+  if(id.length === 13){ const yy = +id.slice(0,2), cy = new Date().getFullYear() % 100;
+    if(!e.dob) e.dob = (yy > cy ? '19' : '20') + id.slice(0,2) + '-' + id.slice(2,4) + '-' + id.slice(4,6);
+    if(!e.gender) e.gender = +id.slice(6,10) < 5000 ? 'F' : 'M'; }
+  return e; }
+const isFemale = e => /^(f\b|female|v\b|vroulik|vrou|woman)/i.test(String(e && e.gender || '').trim());
+const allEmps = () => { const ids = new Set(S.emps.map(e => e.idNo).filter(Boolean)); return S.emps.concat(S.newEmps.filter(n => !ids.has(n.idNo))); };
+const ageOf = e => { if(!e || !e.dob) return null; const b = new Date(e.dob+'T00:00'), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if(n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return isNaN(a) ? null : a; };
+const SAMPLE = [['100231','Mgcina','Sipho','M','1988-04-17','Glen Elgin Farm','General worker'],['100245','Booi','Nomsa','F','1996-09-02','Molteno Packing','Packer'],['100302','Nkqayi','Thandeka','F','2001-01-23','Graymead Farm','Picker'],['100318','Mokoena','Lerato','F','1990-06-11','Valley Packers','Sorter'],['100377','Mzimba','Lwazi','M','1979-12-05','Applegarth Farm','Tractor driver'],['100390','Ramohlale','Tumelo','M','1985-03-30','Eikenhof Farm','Spray operator']].map(a => ({empNo:a[0],surname:a[1],names:a[2],gender:a[3],dob:a[4],site:a[5],occupation:a[6],idNo:''}));
+
+async function importEmployees(){
+  const [f] = await pickFile('.xlsx,.xls,.csv'); if(!f) return;
+  let rows; try { const wb = XLSX.read(await readFile(f), {cellDates:true}); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:'', raw:true}); } catch(e){ toast('Could not read that file'); return; }
+  if(!rows.length){ toast('The file has no rows'); return; }
+  const headers = Object.keys(rows[0]); const m = Object.assign(detectMap(headers), S.empMap && headers.includes(S.empMap.empNo) ? S.empMap : {});
+  const ok = await modal(`<h2 style="margin-top:0">Match the columns</h2><p class="sm mut">${rows.length} rows in ${esc(f.name)}. Check each field points to the right column.</p>
+    ${FIELDS.map(([k,l]) => `<label class="sm">${l}<select data-f="${k}"><option value="">— not in file —</option>${headers.map(h => `<option ${m[k]===h?'selected':''}>${esc(h)}</option>`).join('')}</select></label>`).join('')}
+    <div class="row" style="margin-top:14px"><button class="pri" data-v="1">Load ${rows.length} employees</button><button class="ghost" data-v="">Cancel</button></div>`, () => {
+      $('#mbox').querySelectorAll('[data-f]').forEach(s => s.onchange = () => m[s.dataset.f] = s.value); });
+  if(!ok) return;
+  if(!m.empNo){ toast('Choose the employee number column'); return; }
+  { const seen = new Map(); rows.map(r => mapRow(r, m)).filter(e => e.empNo).forEach(e => seen.set(e.idNo || e.empNo, e)); S.emps = [...seen.values()];
+    const ids = new Set(S.emps.map(e => e.idNo)); S.newEmps = S.newEmps.filter(n => !(n.exported && ids.has(n.idNo))); await db.set('kv','newemps',S.newEmps); } S.empMap = m; S.empsUpdated = today();
+  await db.set('kv','emps',S.emps); await db.set('kv','empMap',m); await db.set('kv','empsUpdated',S.empsUpdated);
+  toast(S.emps.length + ' employees loaded'); }
+
+/* ---------- audio ---------- */
+const urls = {}; let cur = null;
+async function audioURL(lang, id){ const k = lang+':'+id; if(urls[k]) return urls[k]; if(!S.audioKeys.has(k)) return null; const b = await db.get('audio', k); if(!b) return null; return (urls[k] = URL.createObjectURL(b)); }
+function stopAudio(){ if(cur){ try{ cur.pause(); }catch(e){} cur = null; } try{ speechSynthesis.cancel(); }catch(e){} const s = $('.spk'); if(s) s.classList.remove('on'); }
+async function play(id, lang){ stopAudio(); const u = await audioURL(lang, id); const s = $('.spk');
+  if(u){ cur = new Audio(u); s && s.classList.add('on'); cur.onended = () => s && s.classList.remove('on'); try { await cur.play(); } catch(e){ s && s.classList.remove('on'); } return true; }
+  if(lang === 'en' && window.speechSynthesis){ try { const t = new SpeechSynthesisUtterance(txt(id,'en')); t.lang = 'en-ZA'; t.rate = .9; s && s.classList.add('on'); t.onend = () => s && s.classList.remove('on'); speechSynthesis.speak(t); return true; } catch(e){} }
+  return false; }
+
+/* ---------- questionnaire flow ---------- */
+function buildNodes(emp){
+  const N = [], add = o => N.push(o), cY = a => a.c_main === 'Y';
+  add({id:'ui_welcome',t:'info'}); add({id:'ui_yes_demo',t:'demo',want:'Y'}); add({id:'ui_no_demo',t:'demo',want:'N'}); add({id:'ui_unsure_demo',t:'demo',want:'U'}); add({id:'ui_replay',t:'info'});
+  add({id:'c_info1',t:'info'}); add({id:'c_info2',t:'info'}); add({id:'c_main',t:'yn'}); add({id:'c_research',t:'yn',w:cY}); add({id:'c_sign',t:'sign',w:cY});
+  const fem = isFemale(emp);
+  C.main.forEach(q => { const qid = 'q'+q.no; if(q.female && !fem) return;
+    add({id:qid, t:'yn', third:q.third, w:cY});
+    const qy = a => cY(a) && a[qid] === 'Y';
+    (q.sub||[]).forEach(s => add({id:qid+'_'+s.key, t:'yn', w:qy}));
+    fuList(q).forEach(f => { const id = qid+'_'+f.key, w = a => qy(a) && (!f.showIf || f.showIf.some(k => a[qid+'_'+k] === 'Y'));
+      add(f.type === 'info' ? {id, show:f.audio, t:'info', w} : {id, t:'yn', w}); });
+    if(q.private) add({id:qid+'_priv', show:'ui_private', t:'info', w:qy}); });
+  if(fem){ const pw = a => cY(a) && a.q17 === 'Y';
+    C.preg.forEach(p => add({id:p.id, t:p.type, third:p.third, min:p.min, max:p.max, w: p.showIfPrev ? (a => pw(a) && typeof a.p14 === 'number' && a.p14 > 0) : pw})); }
+  add({id:'ui_thanks', t:'end', w:cY}); add({id:'ui_refused_end', t:'end', w:a => !cY(a)});
+  return N; }
+let F = null;
+const active = (n, a) => !n.w || n.w(a);
+function nextIndex(i){ for(let j = i+1; j < F.nodes.length; j++) if(active(F.nodes[j], F.ans)) return j; return F.nodes.length-1; }
+function prune(ans){ const out = {}; F.nodes.forEach(n => { if(active(n, out) && ans[n.id] !== undefined) out[n.id] = ans[n.id]; }); return out; }
+function startFlow(lang){ F = {nodes:buildNodes(S.emp), i:0, hist:[], ans:{}, lang, start:new Date(), sig:null}; renderStep(); }
+function answer(v){ const n = F.nodes[F.i]; if(n.t !== 'info' && n.t !== 'demo') F.ans[n.id] = v; F.hist.push(F.i); F.i = nextIndex(F.i); renderStep(); }
+
+function renderStep(){
+  const n = F.nodes[F.i], pid = n.show || n.id, L = F.lang;
+  const t = txt(pid, L) || txt(pid, 'en'), missing = L !== 'en' && !txt(pid, L);
+  const lbl = id => txt(id, L) || txt(id, 'en');
+  const pct = Math.round(100 * F.i / (F.nodes.length - 1));
+  let ans = '';
+  const btn = (cls, v, icon, id) => `<button class="big ${cls}" data-a="${v}" aria-label="${esc(lbl(id))}">${ICON[icon]}<span>${esc(lbl(id))}</span></button>`;
+  if(n.t === 'yn' || n.t === 'demo'){
+    ans = btn('y','Y','yes','btn_yes') + btn('n','N','no','btn_no') + btn('u', n.third ? 'T' : 'U', 'uns', n.third || 'btn_unsure');
+    if(n.t === 'demo') ans = ans.replace(new RegExp(`class="big (\\w)" data-a="(?!${n.want})`,'g'), 'class="big $1 dim" data-a="');
+  } else if(n.t === 'info') ans = btn('y solo','next','yes','btn_yes').replace(/<span>.*<\/span>/,'<span>→</span>');
+  else if(n.t === 'count') ans = `<button class="big y solo" id="cok" disabled>${ICON.yes}</button>`;
+  else if(n.t === 'sign') ans = `<button class="big n" id="sclr" style="min-height:90px">${ICON.no}</button><button class="big y" id="sok" style="min-height:90px" disabled>${ICON.yes}</button>`;
+  else if(n.t === 'end') ans = `<button class="big solo" style="background:var(--tl);min-height:90px;font-size:20px" id="staff">Sister / staff: continue</button>`;
+  let mid = '';
+  if(n.t === 'count'){ const tiles = []; for(let k = n.min; k <= n.max; k++) tiles.push(`<button class="tile" data-n="${k}">${k === 10 ? '10+' : k}<small>${'•'.repeat(Math.min(k,10))}</small></button>`);
+    tiles.push(`<button class="tile" data-n="DK">?<small>${esc(lbl('btn_dontknow'))}</small></button>`); mid = `<div class="tiles">${tiles.join('')}</div>`; }
+  if(n.t === 'sign') mid = `<canvas class="sig" id="sig"></canvas>`;
+  $('#app').innerHTML = `<div class="w"><div class="wbar"><button id="back" ${F.hist.length?'':'disabled'} aria-label="Back">←</button><div class="prog"><i style="width:${pct}%"></i></div><button id="lock" aria-label="Staff">🔒︎</button></div>
+    <div class="qcard"><button class="spk" id="spk" aria-label="Play again">${ICON.spk}</button><div class="qt">${esc(t)}</div>
+    ${S.settings.showEn && L !== 'en' && !missing ? `<div class="qe">${esc(txt(pid,'en'))}</div>` : ''}${missing ? '<div class="miss">Translation not added yet: showing English</div>' : ''}${mid}</div>
+    <div class="ans">${ans}</div></div>`;
+  $('#spk').onclick = () => play(pid, L);
+  $('#back').onclick = () => { if(F.hist.length){ F.i = F.hist.pop(); renderStep(); } };
+  $('#lock').onclick = async () => { stopAudio(); const u = await staffPin(); if(!u) return; const v = await ask('Questionnaire paused', 'What would you like to do?', [['go','Return to questionnaire','pri'],['stop','Cancel this questionnaire','danger']]); if(v === 'stop'){ F = null; renderSearch(); } };
+  document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const v = b.dataset.a;
+    if(n.t === 'demo'){ if(v === n.want) answer(v); else play(pid, L); return; } answer(v === 'next' ? null : v); });
+  if(n.t === 'count'){ let sel = null; document.querySelectorAll('.tile').forEach(b => b.onclick = () => { document.querySelectorAll('.tile').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+      sel = b.dataset.n === 'DK' ? 'DK' : +b.dataset.n; $('#cok').disabled = false; play(sel === 'DK' ? 'btn_dontknow' : 'num_'+sel, L); });
+    $('#cok').onclick = () => answer(sel); }
+  if(n.t === 'sign') wireSig();
+  if(n.t === 'end') $('#staff').onclick = async () => { stopAudio(); const u = await staffPin(); if(u) finishFlow(u.name); };
+  play(pid, L);
+}
+function wireSig(){ const c = $('#sig'), r = c.getBoundingClientRect(), k = devicePixelRatio || 1; c.width = r.width*k; c.height = r.height*k;
+  const x = c.getContext('2d'); x.scale(k,k); x.lineWidth = 3; x.lineCap = 'round'; x.strokeStyle = '#111'; let draw = false, inked = false;
+  const p = e => { const b = c.getBoundingClientRect(); return [e.clientX-b.left, e.clientY-b.top]; };
+  c.onpointerdown = e => { draw = true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...p(e)); };
+  c.onpointermove = e => { if(!draw) return; x.lineTo(...p(e)); x.stroke(); if(!inked){ inked = true; $('#sok').disabled = false; } };
+  c.onpointerup = () => draw = false;
+  $('#sclr').onclick = () => { x.clearRect(0,0,c.width,c.height); inked = false; $('#sok').disabled = true; };
+  $('#sok').onclick = () => { F.sig = c.toDataURL('image/png'); answer('signed'); }; }
+
+/* ---------- results: flags, comments ---------- */
+const AN = {Y:'Yes', N:'No', U:'Unsure', T:'Unsure', DK:"Don't know"};
+function results(ans, emp){
+  const flags = [], fl = (lv, m) => flags.push([lv, m]), rows = [];
+  if(ans.c_main !== 'Y') fl('urgent', ans.c_main === 'U' ? 'Did not understand consent - explain with interpreter' : 'Consent REFUSED - discuss with worker');
+  else if(ans.c_research === 'N') fl('note', 'Declined research use of data');
+  if(ans.c_main === 'Y') C.main.forEach(q => { const qid = 'q'+q.no, a = ans[qid];
+    if(q.female && !isFemale(emp)){ rows.push({no:q.no, q:q.q, a:'No', c:'N/A - male'}); return; }
+    const parts = [];
+    if(a === 'U') fl('refer', `Q${q.no}: did not understand the question`);
+    if(a === 'T' && q.thirdFlag) fl(...q.thirdFlag);
+    if(a === 'Y'){ if(q.flagYes) fl(q.flagYes[0], `Q${q.no}: ` + q.flagYes[1]);
+      const subs = q.sub || [], ys = subs.filter(s => ans[qid+'_'+s.key] === 'Y');
+      subs.forEach(s => { const v = ans[qid+'_'+s.key]; if(v === 'Y' && s.flagYes) fl(s.flagYes[0], `Q${q.no}: ` + s.flagYes[1]); if(v === 'U') parts.push('Unsure: '+s.label); });
+      if(ys.length) parts.unshift(ys.map(s => s.label).join(', ')); else if(subs.length) { parts.unshift('None of the listed conditions - ask'); fl('refer', `Q${q.no}: answered yes but none of the listed conditions`); }
+      fuList(q).forEach(f => { const v = ans[qid+'_'+f.key]; if(f.flagAlways && f.type === 'info') fl(f.flagAlways[0], `Q${q.no}: ` + f.flagAlways[1]); if(v === undefined || f.type === 'info') return;
+        parts.push(f.label + ': ' + AN[v]); if(v === 'Y' && f.flagYes) fl(f.flagYes[0], `Q${q.no}: ` + f.flagYes[1]); if(v === 'N' && f.flagNo) fl(f.flagNo[0], `Q${q.no}: ` + f.flagNo[1]); if(v === 'U') fl('note', `Q${q.no}: unsure about "${f.label}"`); });
+      if(q.private) parts.push('Discuss privately'); }
+    if(a === 'T') parts.push('Not sure');
+    rows.push({no:q.no, q:q.q, a: a ? AN[a] : '', c: parts.join(' | ')}); });
+  let preg = null;
+  if(ans.q17 === 'Y'){ preg = {age: ageOf(emp), items: [], risks: []};
+    if(preg.age !== null && (preg.age < 17 || preg.age > 35)) preg.risks.push('Age '+preg.age);
+    C.preg.forEach(p => { if(!p.no) return; const v = ans[p.id]; let s = v === undefined ? '' : (typeof v === 'number' ? String(v) : (p.id === 'p11' && v === 'T') ? 'Will tell Sister privately' : AN[v]);
+      if(p.id === 'p02' && typeof v === 'number') s = v + ' months (about ' + Math.round(v*4.3) + ' weeks)';
+      preg.items.push({no:p.no, label:p.label, a:s});
+      if((p.risk && v === 'Y') || (p.riskNo && v === 'N')) preg.risks.push(p.label);
+      if(p.urgent && v === 'Y') fl('urgent', 'Pregnancy: '+p.label+' - assess today');
+      if(v === 'U') fl('note', 'Pregnancy: unsure about "'+p.label+'"'); });
+    fl('refer', 'Pregnant - complete Form 079 Section 2 (job risk evaluation)');
+    if(preg.risks.length) fl('urgent', 'High-risk pregnancy factors: ' + preg.risks.join('; ') + ' - refer OMP');
+    if(ans.p11 === 'T') fl('note', 'HIV status to be discussed privately'); }
+  const ord = {urgent:0, refer:1, note:2}; flags.sort((a,b) => ord[a[0]] - ord[b[0]]);
+  return {rows, flags, preg}; }
+
+/* ---------- screens ---------- */
+const topbar = (title, right='') => `<div class="top"><b>${esc(title)}</b><span class="grow">${esc(S.settings.clinic || 'Clinic not set')}${S.user ? ' · ' + esc(S.user.name) : ''}</span>${right}</div>`;
+
+async function checkDaily(){
+  const age = S.empsUpdated ? Math.round((new Date(today()+'T00:00') - new Date(S.empsUpdated+'T00:00')) / 864e5) : 999;
+  if(S.emps.length && age < (+S.settings.listDays || 7)) return;
+  if((await db.get('kv','listPrompted')) === today()) return; await db.set('kv','listPrompted', today());
+  const msg = S.emps.length ? `The employee list was last updated on <b>${esc(S.empsUpdated)}</b> (${age} days ago). Load the latest list from the shared folder so recently employed workers can be found. Workers captured as new employees on this tablet stay searchable either way.` : 'No employee list is loaded on this tablet yet.';
+  const v = await ask('Update the employee list', msg, [['up','Load the latest list','pri'],...(S.emps.length ? [] : [['demo','Use sample employees','ghost']]),['later','Later','ghost']]);
+  if(v === 'up') await importEmployees();
+  if(v === 'demo'){ S.emps = SAMPLE; S.empsUpdated = today(); await db.set('kv','emps',S.emps); await db.set('kv','empsUpdated',S.empsUpdated); toast('Sample employees loaded (fictional)'); } }
+
+function renderLogin(){
+  S.user = null;
+  const staff = S.settings.staff;
+  $('#app').innerHTML = `${topbar('Health Questionnaire','<button id="adm">Admin</button>')}<div class="wrap" style="max-width:560px">
+    <h1>Sign in</h1><p class="mut">Choose your name and enter your PIN.</p>
+    ${staff.length ? `<div class="row">${staff.map((s,i) => `<button class="ghost" data-s="${i}" style="flex:1 1 45%;min-height:64px">${esc(s.name)}</button>`).join('')}</div>`
+      : `<div class="card"><p style="margin-top:0">No staff have been added yet. Open <b>Admin</b> (PIN 1234 until you change it) to add clinic assistants and their PINs.</p><button class="pri" id="demo">Try it as a demo assistant</button></div>`}
+    <p class="sm mut" style="margin-top:28px">Employees on this tablet: ${S.emps.length}${S.empsUpdated ? ' · list updated ' + esc(S.empsUpdated) : ''}</p></div>`;
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { const s = staff[+b.dataset.s];
+    const u = await pinModal('PIN for ' + s.name, v => v === s.pin ? s : null); if(u){ S.user = u; await checkDaily(); renderSearch(); } });
+  const d = $('#demo'); if(d) d.onclick = async () => { S.user = {name:'Demo assistant'}; await checkDaily(); renderSearch(); };
+  $('#adm').onclick = async () => { const ok = await pinModal('Admin PIN', v => v === S.settings.adminPin ? 1 : null); if(ok) renderAdmin('emp'); };
+}
+
+async function renderSearch(q=''){
+  const recs = await db.all('records'), done = new Set(recs.filter(r => r.date === today()).map(r => r.empNo)), pending = recs.filter(r => !r.exported).length;
+  $('#app').innerHTML = `${topbar('Find the employee','<button id="out">Sign out</button>')}<div class="wrap">
+    <div class="row"><input id="q" class="grow" placeholder="Employee number or surname" value="${esc(q)}" autocomplete="off" style="flex:1 1 260px;font-size:20px;min-height:56px"><button class="ghost" id="upd">Update employee list</button><button id="recs">Records · ${pending} to export</button></div>
+    <div id="res" style="margin-top:14px"></div></div>`;
+  const show = () => { const v = $('#q').value.trim().toLowerCase(); const AE = allEmps(); const list = !v ? [] : AE.filter(e => e.empNo.toLowerCase().startsWith(v) || (e.idNo && e.idNo.startsWith(v)) || e.surname.toLowerCase().startsWith(v) || (e.names+' '+e.surname).toLowerCase().includes(v)).slice(0,30);
+    $('#res').innerHTML = !v ? `<p class="mut">Type the first digits of the employee number or ID number, or part of the surname. ${S.emps.length} employees loaded.</p>` : list.length ? list.map((e,i) => ` <button class="ghost" data-i="${AE.indexOf(e)}" style="width:100%;display:flex;justify-content:space-between;margin-bottom:8px;text-align:left;font-weight:400"><span><b>${esc(e.surname)}, ${esc(e.names)}</b> <span class="mut">· ${esc(e.empNo)}</span></span><span class="mut sm">${esc(e.site)}${e.isNew ? ' <span class="tag r">new</span>' : ''}${done.has(e.empNo) ? ' <span class="tag">done today</span>' : ''}</span></button>`).join('') + `<button class="ghost" id="addn" style="margin-top:6px">+ Not on the list? Add a new employee</button>` : `<p class="mut">No employee found. Update the employee list, or capture the worker as a new employee.</p><button class="pri" id="addn">+ Add new employee</button>`;
+    const an = $('#addn'); if(an) an.onclick = () => renderNewEmp(/^\d{6,}$/.test(v) ? v : '');
+    document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { S.emp = AE[+b.dataset.i]; renderConfirm(done.has(S.emp.empNo)); }); };
+  $('#q').oninput = show; show(); $('#q').focus();
+  $('#out').onclick = renderLogin;
+  $('#upd').onclick = async () => { await importEmployees(); renderSearch($('#q') ? $('#q').value : ''); };
+  $('#recs').onclick = renderRecords;
+}
+
+function renderConfirm(doneToday){
+  const e = S.emp, age = ageOf(e);
+  $('#app').innerHTML = `${topbar('Confirm and choose language','<button id="bk">Back</button>')}<div class="wrap" style="max-width:720px">
+    <div class="card"><h1>${esc(e.names)} ${esc(e.surname)}</h1><p class="mut" style="margin:0">Employee no. ${esc(e.empNo)} · ${isFemale(e) ? 'Female' : (e.gender ? 'Male' : 'Gender not recorded')}${age !== null ? ' · ' + age + ' years' : ''} · ${esc(e.site || 'site not recorded')}${e.occupation ? ' · ' + esc(e.occupation) : ''}</p>
+    ${doneToday ? '<p><span class="tag r">Already completed today</span> Starting again creates a second record.</p>' : ''}
+    ${!e.gender ? '<p><span class="tag r">No gender on record</span> The pregnancy question is only asked when the employee is recorded as female.</p>' : ''}</div>
+    <h2>Which language does the worker speak?</h2><p class="mut sm">Tap a language to hear it, then hand over the tablet with headphones.</p>
+    <div class="row">${Object.entries(LANGS).map(([k,l]) => `<button class="ghost" data-l="${k}" style="flex:1 1 30%;min-height:90px;font-size:22px">${esc(txt('lang_self',k) || l)}</button>`).join('')}</div>
+    <button class="pri" id="go" style="width:100%;min-height:64px;margin-top:20px;font-size:20px" disabled>Start questionnaire</button></div>`;
+  let lang = null;
+  document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { lang = b.dataset.l; document.querySelectorAll('[data-l]').forEach(x => x.className = 'ghost'); b.className = 'pri'; $('#go').disabled = false; play('lang_self', lang); });
+  $('#bk').onclick = () => renderSearch();
+  $('#go').onclick = () => startFlow(lang);
+}
+
+async function finishFlow(staffName){
+  const ans = prune(F.ans), end = new Date();
+  const rec = {id: S.emp.empNo + '_' + end.getTime(), empNo: S.emp.empNo, emp: S.emp, date: ymd(F.start), start: hm(F.start), end: hm(end), mins: Math.max(1, Math.round((end - F.start)/60000)), lang: F.lang, with: S.user ? S.user.name : '', ans, sig: ans.c_main === 'Y' ? F.sig : null, exported: false, reviewed: false};
+  Object.assign(rec, results(ans, S.emp)); rec.reviewer = staffName; F = null; renderReview(rec, true);
+}
+
+function renderReview(rec, isNew){
+  const L = {urgent:'u', refer:'r', note:''};
+  $('#app').innerHTML = `${topbar('Review answers')}<div class="wrap">
+    <h1>${esc(rec.emp.names)} ${esc(rec.emp.surname)} <span class="mut" style="font-size:20px">· ${esc(rec.empNo)}</span></h1>
+    <p class="mut">${esc(rec.date)} · ${esc(rec.start)}–${esc(rec.end)} (${rec.mins} min) · answered in ${esc(LANGS[rec.lang])} · consent: <b>${rec.ans.c_main === 'Y' ? 'given' : 'NOT given'}</b>${rec.ans.c_research ? ' · research: ' + AN[rec.ans.c_research] : ''}</p>
+    ${rec.flags.length ? `<div class="card" style="margin:14px 0"><b>Needs attention</b><ul style="margin:8px 0 0;padding-left:20px">${rec.flags.map(f => `<li><span class="tag ${L[f[0]]}">${f[0]}</span> ${esc(f[1])}</li>`).join('')}</ul></div>` : ''}
+    ${rec.rows.length ? `<p class="sm mut">Correct any answer after speaking to the worker. Every answer must be Yes or No before you can save.</p><div class="scroll"><table><thead><tr><th style="width:40px">No.</th><th style="width:36%">Question</th><th style="width:110px">Answer</th><th>Comment</th></tr></thead><tbody>
+      ${rec.rows.map((r,i) => `<tr><td>${r.no}</td><td>${esc(r.q)}</td><td><select data-r="${i}" style="${r.a!=='Yes'&&r.a!=='No'?'border-color:var(--no);border-width:2px':''}">${r.a!=='Yes'&&r.a!=='No'?'<option value="">Resolve…</option>':''}<option ${r.a==='Yes'?'selected':''}>Yes</option><option ${r.a==='No'?'selected':''}>No</option></select></td><td><textarea data-c="${i}" rows="2" style="min-height:64px">${esc(r.c)}</textarea></td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${rec.preg ? `<h2>Pregnancy questionnaire (Form 079)</h2><table><tbody><tr><td>01</td><td>Age</td><td>${rec.preg.age ?? 'No date of birth'}</td></tr>${rec.preg.items.map(p => `<tr><td>${p.no}</td><td>${esc(p.label)}</td><td>${esc(p.a || '—')}</td></tr>`).join('')}</tbody></table><label class="sm">Nurse comments (expected delivery date, details)<textarea id="pc">${esc(rec.pregComment || '')}</textarea></label>` : ''}
+    ${rec.sig ? `<h2>Worker signature</h2><img src="${rec.sig}" alt="Signature" style="max-width:320px;background:#fff;border:1px solid var(--line);border-radius:10px">` : ''}
+    <h2>Copy for the file</h2><div class="row"><button class="ghost" id="em">Email PDF to the Sister${S.settings.sisterEmail ? ' (' + esc(S.settings.sisterEmail) + ')' : ''}</button><button class="ghost" id="pdf">Save PDF</button><button class="ghost" id="prt">Print</button></div>
+    <div class="row" style="margin-top:22px"><button class="pri" id="sv" style="min-height:56px">Save${isNew ? '' : ' changes'}</button>${isNew ? '<button class="danger" id="dc">Discard</button>' : '<button class="ghost" id="bk">Back</button>'}</div></div>`;
+  const collect = () => { document.querySelectorAll('[data-r]').forEach(s => rec.rows[+s.dataset.r].a = s.value || rec.rows[+s.dataset.r].a); document.querySelectorAll('[data-c]').forEach(t => rec.rows[+t.dataset.c].c = t.value); if($('#pc')) rec.pregComment = $('#pc').value; };
+  $('#sv').onclick = async () => { collect(); if([...document.querySelectorAll('[data-r]')].some(s => !s.value)){ toast('Resolve every answer to Yes or No first'); return; }
+    rec.reviewed = true; await db.set('records', rec.id, rec); toast('Saved'); isNew ? renderSearch() : renderRecords(); };
+  $('#prt').onclick = () => { collect(); printRec(rec); };
+  $('#em').onclick = () => { collect(); shareFile(pdfFor(rec), pdfName(rec), 'Health questionnaire: ' + rec.emp.names + ' ' + rec.emp.surname + ' (' + rec.empNo + ')', S.settings.sisterEmail); };
+  $('#pdf').onclick = () => { collect(); saveFile(pdfName(rec), pdfFor(rec)); };
+  if($('#dc')) $('#dc').onclick = async () => { if(await ask('Discard?', 'The answers will be lost.', [['y','Discard','danger'],['n','Keep','ghost']]) === 'y') renderSearch(); };
+  if($('#bk')) $('#bk').onclick = renderRecords;
+}
+
+function printRec(rec){
+  $('#print').innerHTML = `<h2 style="margin:0">General Screening Questionnaire for workers</h2><p>${esc(rec.emp.names)} ${esc(rec.emp.surname)} · Empl. no. ${esc(rec.empNo)} · ${esc(rec.emp.site)} · ${esc(rec.date)} · Language: ${esc(LANGS[rec.lang])}</p>
+    <p>Consent to examination: <b>${rec.ans.c_main === 'Y' ? 'Yes' : 'No'}</b> · De-identified research use: <b>${AN[rec.ans.c_research] || '—'}</b></p>
+    ${rec.flags.length ? `<p><b>Flags:</b> ${rec.flags.map(f => esc(f[0].toUpperCase() + ': ' + f[1])).join('<br>')}</p>` : ''}
+    <table style="width:100%;border-collapse:collapse"><tr><th>No.</th><th>Question</th><th>Answer</th><th>Comment</th></tr>${rec.rows.map(r => `<tr><td>${r.no}</td><td>${esc(r.q)}</td><td>${esc(r.a)}</td><td>${esc(r.c)}</td></tr>`).join('')}</table>
+    ${rec.preg ? `<h3>Pregnancy questionnaire (Form 079, page 1)</h3><table style="width:100%;border-collapse:collapse"><tr><td>01</td><td>Age</td><td>${rec.preg.age ?? ''}</td></tr>${rec.preg.items.map(p => `<tr><td>${p.no}</td><td>${esc(p.label)}</td><td>${esc(p.a)}</td></tr>`).join('')}</table><p>Comments: ${esc(rec.pregComment || '')}</p>` : ''}
+    ${rec.sig ? `<p>Worker signature:<br><img src="${rec.sig}" style="height:70px"></p>` : ''}
+    <p>Completed with: ${esc(rec.with)} · Reviewed by: ${esc(rec.reviewer)} &nbsp;&nbsp; Signature: ____________________</p>`;
+  try { window.print(); } catch(e){ toast('Printing is blocked here. It works when the app runs on the clinic tablet.'); }
+}
+
+/* ---------- new employee capture ---------- */
+const LK = C.lookups;
+function saIdCheck(id){ if(!/^\d{13}$/.test(id)) return 'An SA ID number has 13 digits';
+  const yy = +id.slice(0,2), mm = +id.slice(2,4), dd = +id.slice(4,6), cy = new Date().getFullYear() % 100, y = (yy > cy ? 1900 : 2000) + yy, d = new Date(y, mm-1, dd);
+  if(d.getMonth() !== mm-1 || d.getDate() !== dd) return 'The date of birth in this ID number is not a real date';
+  let sum = 0; for(let i = 0; i < 13; i++){ let n = +id[12-i]; if(i % 2){ n *= 2; if(n > 9) n -= 9; } sum += n; }
+  return sum % 10 ? 'This ID number fails the check digit: check for a typing mistake' : ''; }
+function renderNewEmp(pre){
+  const opt = (arr, sel) => arr.map(v => `<option ${v===sel?'selected':''}>${esc(v)}</option>`).join('');
+  const L = (id, label, inner, req) => `<label class="sm" style="flex:1 1 220px">${label}${req?' <b style="color:var(--no)">*</b>':''}${inner}</label>`;
+  $('#app').innerHTML = `${topbar('New employee','<button id="bk">Back</button>')}<div class="wrap" style="max-width:860px">
+    <h1>Capture a new employee</h1><p class="mut">For workers who are not on the ClinicSister list yet. These details are exported with today's questionnaires so they can be added to ClinicSister (tblaEmployee and tblwWorkHistory).</p>
+    <form id="nf" autocomplete="off">
+    <div class="card"><h2 style="margin-top:0">Personal details</h2>
+      <div class="row">${L('','Nationality',`<input id="nat" list="natl" value="South African"><datalist id="natl">${opt(LK.nationality)}</datalist>`,1)}
+        ${L('','ID number (or passport number)',`<input id="idn" inputmode="numeric" value="${esc(pre)}" style="font-size:20px">`,1)}</div>
+      <p id="idmsg" class="sm" style="min-height:22px;margin:6px 0"></p>
+      <div class="row">${L('','First name',`<input id="fn">`,1)}${L('','Middle names',`<input id="mn">`)}${L('','Surname',`<input id="ln">`,1)}</div>
+      <div class="row">${L('','Gender',`<select id="gd"><option value="">Choose…</option>${opt(LK.gender)}</select>`,1)}${L('','Date of birth',`<input id="dob" type="date">`,1)}${L('','Title',`<select id="tt"><option value="">—</option>${opt(LK.title)}</select>`)}${L('','Race (ClinicSister field)',`<select id="rc"><option value="">Choose…</option>${opt(LK.race)}</select>`,1)}</div>
+      <div class="row">${L('','Cell phone',`<input id="cp" inputmode="tel">`)}${L('','Address',`<input id="ad">`)}</div>
+      <div class="row">${L('','Next of kin',`<input id="nk">`)}${L('','Relationship',`<input id="nr">`)}${L('','Next of kin phone',`<input id="nt" inputmode="tel">`)}</div></div>
+    <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Work details</h2>
+      <div class="row">${L('','Company',`<select id="co">${opt(LK.company)}</select>`,1)}${L('','Department',`<select id="dp"></select>`,1)}${L('','Section',`<select id="sc"></select>`,1)}</div>
+      <div class="row">${L('','Job (designation)',`<input id="ds" list="dsl" placeholder="e.g. General Worker"><datalist id="dsl">${opt(LK.designation)}</datalist>`,1)}${L('','Start date',`<input id="sd" type="date" value="${today()}">`,1)}${L('','Employment type',`<select id="et">${opt(LK.emptype)}</select>`,1)}</div>
+      <div class="row">${L('','Employee number',`<input id="en" placeholder="Leave blank to use the ID number">`)}</div>
+      <p class="sm mut">New fixed-term workers usually get their ID number as employee number until payroll allocates one. That is what happens if you leave it blank.</p></div>
+    <div class="row" style="margin-top:18px"><button class="pri" type="submit" style="min-height:56px">Save and continue to questionnaire</button><button class="ghost" type="button" id="bk2">Cancel</button></div></form></div>`;
+  const fillDept = () => { const c = $('#co').value; $('#dp').innerHTML = (LK.dept[c]||[]).map(([id,d]) => `<option value="${id}">${esc(d)}</option>`).join(''); $('#sc').innerHTML = '<option value="">Choose…</option>' + opt(LK.section[c]||[]); };
+  $('#co').onchange = fillDept; fillDept();
+  const sa = () => /^south\s*afric/i.test($('#nat').value.trim());
+  const onId = () => { const id = $('#idn').value.replace(/\s/g,''), m = $('#idmsg');
+    if(!sa()){ m.textContent = 'Foreign national: enter the passport number and fill in gender and date of birth yourself.'; m.style.color = 'var(--mut)'; return; }
+    if(id.length < 13){ m.textContent = ''; return; }
+    const err = saIdCheck(id); if(err){ m.textContent = err; m.style.color = 'var(--no)'; return; }
+    const ex = allEmps().find(e => (e.idNo||'').replace(/\D/g,'') === id || e.empNo === id);
+    if(ex){ m.innerHTML = `This ID is already on the list: <b>${esc(ex.names)} ${esc(ex.surname)}</b> (${esc(ex.empNo)}). <button type="button" id="useex">Use this employee</button>`; m.style.color = 'var(--amb)';
+      $('#useex').onclick = () => { S.emp = ex; renderConfirm(false); }; return; }
+    const e = mapRow({ID:id}, {idNo:'ID'});
+    $('#dob').value = e.dob; $('#gd').value = e.gender === 'F' ? 'F - Female' : 'M - Male'; if(!$('#tt').value) $('#tt').value = e.gender === 'F' ? 'Miss' : 'Mr';
+    m.textContent = '✓ Valid ID. Date of birth and gender filled in from it.'; m.style.color = 'var(--yes)'; };
+  $('#idn').oninput = onId; $('#nat').oninput = onId; onId();
+  $('#bk').onclick = $('#bk2').onclick = () => renderSearch();
+  $('#nf').onsubmit = async ev => { ev.preventDefault();
+    const v = id => $('#'+id).value.trim(), id = v('idn').replace(/\s/g,'');
+    const miss = [['idn','ID number'],['fn','first name'],['ln','surname'],['gd','gender'],['dob','date of birth'],['rc','race'],['sc','section'],['ds','job'],['sd','start date']].filter(([k]) => !v(k)).map(x => x[1]);
+    if(miss.length) return toast('Please fill in: ' + miss.join(', '));
+    if(sa() && saIdCheck(id)) return toast(saIdCheck(id));
+    if(allEmps().some(e => (e.idNo||'').replace(/\D/g,'') === id)) return toast('This ID number is already on the employee list');
+    const cap = s => s.replace(/\b([a-z])/g, c => c.toUpperCase());
+    const c = v('co'), dpId = +v('dp'), dpDesc = (LK.dept[c].find(d => d[0] === dpId) || [,''])[1], empNo = v('en') || id;
+    const n = {empNo, surname:cap(v('ln')), names:cap(v('fn')), gender:v('gd'), dob:v('dob'), idNo:id, site:v('sc'), occupation:v('ds'), isNew:true, addedBy:S.user ? S.user.name : '', addedAt:new Date().toISOString(), clinic:S.settings.clinic, exported:false,
+      emp:{FirstName:cap(v('fn')), MiddleNames:cap(v('mn')), LastName:cap(v('ln')), Title:v('tt'), Nationality:v('nat'), Race:v('rc'), Gender:v('gd'), IDNumber:id, Birthdate:v('dob'), CellPhone:v('cp'), Addr1:v('ad'), NextOfKinName:v('nk'), Relationship:v('nr'), NextOfKinTel:v('nt'), IncomeTaxNumber:'Unallocated', BloodDonor:false, OldRecNo:0},
+      wh:{IDNumber:id, EmployeeNumber:empNo, Designation:v('ds'), Region:'Western Cape', GroupID:'Fruitways', CompanyID:c, DepartmentID:dpId, DepartmentDesc:dpDesc, Section:v('sc'), DateStarted:v('sd'), TerminationCode:'Current', EmploymentType:v('et'), LeaveAllowed:0, Supervisor:false, Issuer:false, OldWHNo:0}};
+    S.newEmps.push(n); await db.set('kv','newemps',S.newEmps); toast('New employee saved'); S.emp = n; renderConfirm(false); };
+}
+
+/* ---------- PDF and email ---------- */
+function pdfFor(rec){
+  const {jsPDF} = window.jspdf, pw = S.settings.pdfPw;
+  const doc = new jsPDF(Object.assign({unit:'mm', format:'a4'}, pw ? {encryption:{userPassword:pw, ownerPassword:pw + '-owner', userPermissions:['print']}} : {}));
+  const e = rec.emp; let y = 14;
+  doc.setFontSize(14); doc.text('General Screening Questionnaire for workers', 14, y); y += 6;
+  doc.setFontSize(9); const hdr = [`${e.names} ${e.surname}  |  Empl. no. ${rec.empNo}  |  ID ${e.idNo || '-'}  |  ${e.site || ''}${e.isNew ? '  |  NEW EMPLOYEE' : ''}`, `${rec.date} ${rec.start}-${rec.end}  |  Answered in ${LANGS[rec.lang]}  |  Completed with: ${rec.with}  |  Reviewed by: ${rec.reviewer}`, `Consent to examination: ${rec.ans.c_main === 'Y' ? 'Yes' : 'No'}   |   De-identified research use: ${AN[rec.ans.c_research] || '-'}`];
+  hdr.forEach(l => doc.splitTextToSize(l, 182).forEach(x => { doc.text(x, 14, y); y += 4.5; })); y -= 2;
+  if(rec.flags.length){ doc.autoTable({startY:y+2, head:[['Level','Needs attention']], body:rec.flags.map(f => [f[0].toUpperCase(), f[1]]), styles:{fontSize:8}, headStyles:{fillColor:[154,91,0]}, columnStyles:{0:{cellWidth:20}}}); y = doc.lastAutoTable.finalY; }
+  if(rec.rows.length){ doc.autoTable({startY:y+4, head:[['No.','Question','Answer','Comment']], body:rec.rows.map(r => [r.no, r.q, r.a, r.c]), styles:{fontSize:8}, headStyles:{fillColor:[11,93,99]}, columnStyles:{0:{cellWidth:10}, 1:{cellWidth:70}, 2:{cellWidth:16}}}); y = doc.lastAutoTable.finalY; }
+  if(rec.preg){ doc.autoTable({startY:y+4, head:[['No.','Pregnancy questionnaire (Form 079)','Answer']], body:[['01','Age', String(rec.preg.age ?? '')]].concat(rec.preg.items.map(p => [p.no, p.label, p.a])).concat(rec.pregComment ? [['','Nurse comments', rec.pregComment]] : []), styles:{fontSize:8}, headStyles:{fillColor:[11,93,99]}, columnStyles:{0:{cellWidth:10}}}); y = doc.lastAutoTable.finalY; }
+  if(y > 250){ doc.addPage(); y = 14; }
+  if(rec.sig){ doc.text('Worker signature:', 14, y+8); try { doc.addImage(rec.sig, 'PNG', 14, y+10, 50, 20); } catch(err){} }
+  doc.text('Reviewed by: ____________________   Signature: ____________________   Date: ____________', 14, y+38);
+  doc.setFontSize(7); doc.text('Confidential medical information. Handle according to POPIA and clinic policy.', 14, 290);
+  return doc.output('blob'); }
+async function shareFile(blob, name, title, email){
+  if(email){ try { await navigator.clipboard.writeText(email); } catch(e){} }
+  const file = new File([blob], name, {type: blob.type || 'application/octet-stream'});
+  try { if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title, text:title});
+      if(email) toast('Address ' + email + ' is copied: paste it in the To line'); return true; } }
+  catch(e){ if(e && e.name === 'AbortError') return false; }
+  const ok = await saveFile(name, blob);
+  if(ok) toast('Sharing is not available here, so the file was saved instead. Attach it to an email from the tablet\'s Downloads.');
+  return ok; }
+const pdfName = rec => `Questionnaire ${rec.emp.surname} ${rec.empNo} ${rec.date}.pdf`.replace(/[^\w .-]/g,'');
+
+/* ---------- records & export ---------- */
+function workbook(list, ne){
+  ne = ne || []; const wb = XLSX.utils.book_new(), Q = [], Sm = [], Pg = [], Fl = [];
+  list.forEach(r => { const e = r.emp;
+    r.rows.forEach(x => Q.push({EmployeeNo:r.empNo, Surname:e.surname, Names:e.names, QuestionnaireDate:r.date, QuestionNo:x.no, Question:x.q, Answer:x.a, Comment:x.c}));
+    Sm.push({EmployeeNo:r.empNo, Surname:e.surname, Names:e.names, Gender:e.gender, Age:ageOf(e), Site:e.site, Date:r.date, Start:r.start, End:r.end, Minutes:r.mins, Language:LANGS[r.lang], Consent:r.ans.c_main === 'Y' ? 'Yes' : 'No', ResearchConsent:AN[r.ans.c_research] || '', CompletedWith:r.with, ReviewedBy:r.reviewer, Pregnant:r.preg ? 'Yes' : '', Flags:r.flags.map(f => f[0] + ': ' + f[1]).join('; ')});
+    if(r.preg){ const o = {EmployeeNo:r.empNo, Surname:e.surname, Names:e.names, Date:r.date, '01 Age':r.preg.age}; r.preg.items.forEach(p => o[p.no + ' ' + p.label] = p.a); o.Comments = r.pregComment || ''; o.HighRiskFactors = r.preg.risks.join('; '); Pg.push(o); }
+    r.flags.forEach(f => Fl.push({EmployeeNo:r.empNo, Name:e.names + ' ' + e.surname, Date:r.date, Level:f[0], Flag:f[1]})); });
+  const add = (rows, name) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{Note:'None'}]), name);
+  add(Q,'Questionnaire'); add(Sm,'Summary'); add(Pg,'Pregnancy'); add(Fl,'Flags');
+  const d = s => s ? new Date(s + 'T00:00') : null;
+  if(ne.length){ add(ne.map(n => Object.assign({}, n.emp, {Birthdate:d(n.emp.Birthdate), DateAdded:new Date(n.addedAt)})), 'New_tblaEmployee');
+    add(ne.map(n => Object.assign({}, n.wh, {DateStarted:d(n.wh.DateStarted)})), 'New_tblwWorkHistory');
+    add(ne.map(n => ({IDNumber:n.idNo, Name:n.names + ' ' + n.surname, CapturedBy:n.addedBy, CapturedAt:(d => ymd(d) + ' ' + hm(d))(new Date(n.addedAt)), Clinic:n.clinic})), 'New_CaptureLog'); }
+  return wb; }
+async function exportList(list, label, share){ const ne = S.newEmps.filter(n => !n.exported); if(!list.length && !ne.length){ toast('Nothing to export'); return; }
+  const name = `Questionnaires ${(S.settings.clinic || 'Clinic').replace(/[^\w ]/g,'')} ${label}.xlsx`, blob = xlsxBlob(workbook(list, ne));
+  const ok = share ? await shareFile(blob, name, 'Health questionnaires ' + (S.settings.clinic || '') + ' ' + label, S.settings.exportEmail) : await saveFile(name, blob);
+  if(ok){ for(const r of list){ r.exported = today(); await db.set('records', r.id, r); } ne.forEach(n => n.exported = today()); await db.set('kv','newemps',S.newEmps); } }
+
+async function renderRecords(){
+  const recs = (await db.all('records')).sort((a,b) => b.id.localeCompare(a.id)), pend = recs.filter(r => !r.exported), nne = S.newEmps.filter(n => !n.exported).length;
+  $('#app').innerHTML = `${topbar('Records on this tablet','<button id="bk">Back</button>')}<div class="wrap">
+    <div class="row"><button class="pri" id="ex">Export ${pend.length} questionnaires${nne ? ' + ' + nne + ' new employees' : ''} (Excel)</button><button class="ghost" id="exm">Email the export${S.settings.exportEmail ? ' to ' + esc(S.settings.exportEmail) : ''}</button><button class="ghost" id="clr">Delete exported records</button></div>
+    ${S.newEmps.length ? `<p class="sm">New employees captured on this tablet (kept searchable until they appear in the employee list): ${S.newEmps.map(n => esc(n.names + ' ' + n.surname) + (n.exported ? '' : ' <span class="tag r">not exported</span>')).join(', ')}</p>` : ''}
+    <p class="sm mut">Import the Excel file into ClinicSister, check it arrived, then delete exported records so no health data stays on the tablet longer than needed.</p>
+    ${recs.length ? `<div class="scroll"><table><thead><tr><th>Date</th><th>Employee</th><th>Flags</th><th>Status</th><th></th></tr></thead><tbody>${recs.map((r,i) => `<tr><td>${esc(r.date)} ${esc(r.start)}</td><td><b>${esc(r.emp.surname)}, ${esc(r.emp.names)}</b><br><span class="mut sm">${esc(r.empNo)}</span></td><td>${r.flags.filter(f=>f[0]==='urgent').length ? `<span class="tag u">${r.flags.filter(f=>f[0]==='urgent').length} urgent</span> ` : ''}${r.flags.length} total</td><td>${r.exported ? 'Exported ' + esc(r.exported) : '<span class="tag r">Not exported</span>'}</td><td><button class="ghost" data-o="${i}">Open</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">No questionnaires saved yet.</p>'}</div>`;
+  $('#bk').onclick = () => S.user ? renderSearch() : renderLogin();
+  $('#ex').onclick = async () => { await exportList(pend, today()); renderRecords(); };
+  $('#exm').onclick = async () => { await exportList(pend, today(), true); renderRecords(); };
+  $('#clr').onclick = async () => { const ex = recs.filter(r => r.exported); if(!ex.length) return toast('No exported records');
+    if(await ask('Delete exported records?', `${ex.length} records that were already exported will be removed from this tablet. Only do this after the import into ClinicSister worked.`, [['y','Delete','danger'],['n','Cancel','ghost']]) === 'y'){ for(const r of ex) await db.del('records', r.id); renderRecords(); } };
+  document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => renderReview(recs[+b.dataset.o], false));
+}
+
+/* ---------- admin ---------- */
+async function renderAdmin(tab){
+  const T = {emp:'Employees', staff:'Staff & PINs', tr:'Translations', rec:'Recordings', data:'Records'};
+  $('#app').innerHTML = `${topbar('Admin','<button id="out">Close</button>')}<div class="wrap"><div class="row" style="margin-bottom:16px">${Object.entries(T).map(([k,l]) => `<button class="${k===tab?'pri':'ghost'}" data-t="${k}">${l}</button>`).join('')}</div><div id="pane"></div></div>`;
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => renderAdmin(b.dataset.t));
+  $('#out').onclick = renderLogin;
+  const pane = $('#pane');
+  if(tab === 'emp'){
+    pane.innerHTML = `<div class="card"><h2 style="margin-top:0">Employee list</h2><p>${S.emps.length} employees · last updated <b>${esc(S.empsUpdated || 'never')}</b></p>
+      <p class="sm mut">Export the active employees from ClinicSister to Excel or CSV each morning, copy it to the tablet, and load it here. Columns are matched automatically and remembered. If only an SA ID number is available, date of birth and gender are worked out from it.</p>
+      <div class="row"><button class="pri" id="imp">Load employee file</button><button class="ghost" id="smp">Load sample employees (fictional)</button></div></div>`;
+    $('#imp').onclick = async () => { await importEmployees(); renderAdmin('emp'); };
+    $('#smp').onclick = async () => { S.emps = SAMPLE; S.empsUpdated = today(); await db.set('kv','emps',S.emps); await db.set('kv','empsUpdated',S.empsUpdated); renderAdmin('emp'); };
+  }
+  if(tab === 'staff'){
+    const st = S.settings;
+    pane.innerHTML = `<div class="card"><label>Clinic name<input id="cl" value="${esc(st.clinic)}" placeholder="e.g. Glen Elgin OH Clinic"></label>
+      <label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="se" ${st.showEn?'checked':''} style="width:24px;min-height:24px"> Show the English question in small print under the translation (helps staff follow along)</label>
+      <label class="sm" style="display:block;margin-top:12px">Ask for a new employee list when it is older than<select id="ld">${[1,7,14].map(d => `<option value="${d}" ${+st.listDays===d?'selected':''}>${d === 1 ? '1 day (every day)' : d + ' days'}</option>`).join('')}</select></label>
+      <h2>Email</h2><div class="row"><label class="sm" style="flex:1 1 240px">Sister's email for questionnaire PDFs<input id="sem" type="email" value="${esc(st.sisterEmail)}" placeholder="name@company.co.za"></label><label class="sm" style="flex:1 1 240px">Email for the daily Excel export<input id="xem" type="email" value="${esc(st.exportEmail)}"></label></div>
+      <label class="sm">PDF password (optional; tell the Sister separately)<input id="ppw" value="${esc(st.pdfPw)}" autocomplete="off"></label>
+      <p class="sm mut">The tablet opens its email app with the file attached and the address copied, ready to paste. Send only to company email addresses.</p>
+      <h2>Clinic assistants and nurses</h2><table><tbody>${st.staff.map((s,i) => `<tr><td>${esc(s.name)}</td><td>PIN ••••</td><td><button class="danger" data-d="${i}">Remove</button></td></tr>`).join('') || '<tr><td class="mut">No staff yet</td></tr>'}</tbody></table>
+      <div class="row" style="margin-top:10px"><input id="sn" placeholder="Name" style="flex:2 1 180px"><input id="sp" placeholder="4-digit PIN" inputmode="numeric" maxlength="4" style="flex:1 1 120px"><button class="pri" id="sa">Add</button></div>
+      <h2>Admin PIN</h2><div class="row"><input id="ap" placeholder="New 4-digit admin PIN" inputmode="numeric" maxlength="4" style="flex:1 1 200px"><button id="apb">Change admin PIN</button></div>
+      ${st.adminPin === '1234' ? '<p><span class="tag u">Change the admin PIN</span> It is still the default, 1234.</p>' : ''}</div>`;
+    $('#cl').onchange = e => { st.clinic = e.target.value.trim(); saveSettings(); };
+    $('#se').onchange = e => { st.showEn = e.target.checked; saveSettings(); };
+    $('#ld').onchange = e => { st.listDays = +e.target.value; saveSettings(); };
+    $('#sem').onchange = e => { st.sisterEmail = e.target.value.trim(); saveSettings(); };
+    $('#xem').onchange = e => { st.exportEmail = e.target.value.trim(); saveSettings(); };
+    $('#ppw').onchange = e => { st.pdfPw = e.target.value; saveSettings(); };
+    $('#sa').onclick = () => { const n = $('#sn').value.trim(), p = $('#sp').value.trim(); if(!n || !/^\d{4}$/.test(p)) return toast('Enter a name and a 4-digit PIN');
+      if(st.staff.some(s => s.pin === p) || p === st.adminPin) return toast('That PIN is already used'); st.staff.push({name:n, pin:p}); saveSettings(); renderAdmin('staff'); };
+    document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { st.staff.splice(+b.dataset.d, 1); saveSettings(); renderAdmin('staff'); });
+    $('#apb').onclick = () => { const p = $('#ap').value.trim(); if(!/^\d{4}$/.test(p)) return toast('4 digits please'); st.adminPin = p; saveSettings(); toast('Admin PIN changed'); renderAdmin('staff'); };
+  }
+  if(tab === 'tr'){
+    const cnt = l => ORDER.filter(id => txt(id,l)).length;
+    pane.innerHTML = `<div class="card"><h2 style="margin-top:0">Translations</h2><p>isiXhosa: <b>${cnt('xh')}</b> of ${ORDER.length} · Sesotho: <b>${cnt('st')}</b> of ${ORDER.length}</p>
+      <p class="sm mut">Download the workbook, give it to the translators, then load the completed workbook here. You can also fix a single line below. Copy the finished translations to the other tablets the same way.</p>
+      <div class="row"><button class="pri" id="dl">Download translation workbook</button><button class="ghost" id="ul">Load completed workbook</button></div></div>
+      <div class="scroll" style="margin-top:16px"><table><thead><tr><th>ID</th><th>English</th><th>isiXhosa</th><th>Sesotho</th></tr></thead><tbody>${ORDER.map(id => `<tr><td class="sm">${esc(id)}</td><td class="sm">${esc(txt(id,'en'))}</td><td><textarea data-x="${esc(id)}" data-l="xh" rows="2">${esc(txt(id,'xh'))}</textarea></td><td><textarea data-x="${esc(id)}" data-l="st" rows="2">${esc(txt(id,'st'))}</textarea></td></tr>`).join('')}</tbody></table></div>`;
+    $('#dl').onclick = () => saveFile('Health questionnaire translations.xlsx', xlsxBlob(trWorkbook()));
+    $('#ul').onclick = async () => { const [f] = await pickFile('.xlsx'); if(!f) return; try { const wb = XLSX.read(await readFile(f)); const rows = XLSX.utils.sheet_to_json(wb.Sheets['Translations'] || wb.Sheets[wb.SheetNames[0]], {defval:''}); let n = 0;
+      rows.forEach(r => { const id = String(r.ID||'').trim(); if(!P[id]) return; const o = S.texts[id] || (S.texts[id] = {}); if(String(r.isiXhosa).trim()){ o.xh = String(r.isiXhosa).trim(); n++; } if(String(r.Sesotho).trim()){ o.st = String(r.Sesotho).trim(); n++; } });
+      await db.set('kv','texts',S.texts); toast(n + ' translations loaded'); renderAdmin('tr'); } catch(e){ toast('Could not read that workbook'); } };
+    document.querySelectorAll('[data-x]').forEach(t => t.onchange = async () => { const o = S.texts[t.dataset.x] || (S.texts[t.dataset.x] = {}); o[t.dataset.l] = t.value.trim(); await db.set('kv','texts',S.texts); toast('Saved'); });
+  }
+  if(tab === 'rec') renderRecTab(pane, renderAdmin.lang || 'xh');
+  if(tab === 'data') renderRecords();
+}
+function trWorkbook(){ const wb = XLSX.utils.book_new();
+  const rows = ORDER.map(id => ({ID:id, Section:P[id].section, 'English (what is spoken)':txt(id,'en'), isiXhosa:txt(id,'xh'), Sesotho:txt(id,'st'), 'Notes for translator':P[id].note || '', 'isiXhosa audio file':'xh-'+id+'.mp3', 'Sesotho audio file':'st-'+id+'.mp3'}));
+  const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = [{wch:14},{wch:11},{wch:60},{wch:60},{wch:60},{wch:30},{wch:20},{wch:20}]; XLSX.utils.book_append_sheet(wb, ws, 'Translations'); return wb; }
+
+async function renderRecTab(pane, lang){
+  renderAdmin.lang = lang;
+  const have = ORDER.filter(id => S.audioKeys.has(lang+':'+id)).length;
+  pane.innerHTML = `<div class="card"><h2 style="margin-top:0">Voice recordings</h2>
+    <div class="row">${['xh','st','en'].map(l => `<button class="${l===lang?'pri':'ghost'}" data-lg="${l}">${LANGS[l]}</button>`).join('')}</div>
+    <p><b>${have}</b> of ${ORDER.length} prompts recorded in ${LANGS[lang]}.${lang === 'en' ? ' English uses the tablet\'s own voice where nothing is recorded.' : ''}</p>
+    <p class="sm mut">Record in a quiet room, holding the tablet about a hand's length away. Read the translated line exactly as written, slowly and kindly. Or load audio files named like <code>xh-q01.mp3</code> (from the workbook), for example voice notes recorded on a phone.</p>
+    <div class="row"><button class="ghost" id="af">Load audio files</button><button class="ghost" id="pk">Save voice pack (copy to other tablets)</button><button class="ghost" id="lp">Load voice pack</button></div></div>
+    <div class="scroll" style="margin-top:14px"><table><thead><tr><th>ID</th><th>Read this</th><th>Recording</th></tr></thead><tbody>${ORDER.map(id => { const k = lang+':'+id, t = txt(id,lang);
+      return `<tr><td class="sm">${esc(id)}</td><td>${t ? esc(t) : `<span class="miss">No ${LANGS[lang]} text yet.</span> <span class="mut sm">${esc(txt(id,'en'))}</span>`}</td><td style="white-space:nowrap">${S.audioKeys.has(k) ? '<span class="tag">✓</span> ' : ''}<button data-rc="${esc(id)}">● Record</button> ${S.audioKeys.has(k) ? `<button class="ghost" data-pl="${esc(id)}">▶</button> <button class="danger" data-dl="${esc(id)}">✕</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
+  pane.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => renderRecTab(pane, b.dataset.lg));
+  pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => play(b.dataset.pl, lang));
+  pane.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => { const k = lang+':'+b.dataset.dl; await db.del('audio', k); S.audioKeys.delete(k); delete urls[k]; renderRecTab(pane, lang); });
+  pane.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => recordPrompt(b, b.dataset.rc, lang, () => renderRecTab(pane, lang)));
+  $('#af').onclick = async () => { const fs = await pickFile('audio/*', true); let n = 0;
+    for(const f of fs){ const m = f.name.match(/^(xh|st|en)[-_](.+)\.[a-z0-9]+$/i); const l = m ? m[1].toLowerCase() : lang, id = m ? m[2] : f.name.replace(/\.[^.]+$/,''); if(!P[id]) continue;
+      await db.set('audio', l+':'+id, f); S.audioKeys.add(l+':'+id); delete urls[l+':'+id]; n++; }
+    toast(n + ' of ' + fs.length + ' files matched a prompt'); renderRecTab(pane, lang); };
+  $('#pk').onclick = async () => { const out = []; for(const k of S.audioKeys){ const b = await db.get('audio', k); if(!b) continue; const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); out.push({k, d}); }
+    saveFile('Health questionnaire voice pack.json', JSON.stringify({version:C.version, texts:S.texts, audio:out})); };
+  $('#lp').onclick = async () => { const [f] = await pickFile('.json'); if(!f) return; try { const j = JSON.parse(new TextDecoder().decode(await readFile(f)));
+      for(const a of j.audio || []){ const b = await (await fetch(a.d)).blob(); await db.set('audio', a.k, b); S.audioKeys.add(a.k); delete urls[a.k]; }
+      if(j.texts){ Object.entries(j.texts).forEach(([id,o]) => S.texts[id] = Object.assign(S.texts[id] || {}, o)); await db.set('kv','texts',S.texts); }
+      toast((j.audio || []).length + ' recordings loaded'); renderRecTab(pane, lang); } catch(e){ toast('Could not read that voice pack'); } };
+}
+let rec = null;
+async function recordPrompt(btn, id, lang, done){
+  if(rec){ rec.stop(); return; }
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch(e){ toast('The microphone is not available here. Use "Load audio files", or record on the clinic tablet.'); return; }
+  const chunks = []; rec = new MediaRecorder(stream); btn.textContent = '■ Stop'; btn.className = 'danger';
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => { stream.getTracks().forEach(t => t.stop()); const b = new Blob(chunks, {type: rec.mimeType || 'audio/webm'}); rec = null;
+    const k = lang+':'+id; await db.set('audio', k, b); S.audioKeys.add(k); delete urls[k]; done(); play(id, lang); };
+  rec.start(); }
+
+/* ---------- boot ---------- */
+(async () => {
+  await openDB();
+  try { const [st, em, eu, mp, tx] = await Promise.all(['settings','emps','empsUpdated','empMap','texts'].map(k => db.get('kv',k)));
+    if(st) Object.assign(S.settings, st); S.emps = em || []; S.empsUpdated = eu || ''; S.empMap = mp || null; S.texts = tx || {}; S.newEmps = (await db.get('kv','newemps')) || [];
+    S.audioKeys = new Set(await db.keys('audio')); } catch(e){}
+  if('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  renderLogin();
+})();
+}
+</script>
+</body>
+</html>
